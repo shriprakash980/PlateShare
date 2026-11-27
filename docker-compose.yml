@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  # =========================================================================
+  # PostgreSQL 16 + PostGIS Spatial Engine
+  # WHY POSTGIS: Enables high-performance native geospatial computations
+  # (ST_DWithin, ST_DistanceSphere) indexed with GiST (Generalized Search Tree).
+  # Standard B-Tree indexes cannot index 2D coordinates efficiently.
+  # =========================================================================
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: plateshare_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgrespassword}
+      POSTGRES_DB: ${DB_NAME:-plateshare_db}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - plateshare_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-plateshare_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # =========================================================================
+  # PlateShare Backend API Service (Optional containerized execution)
+  # =========================================================================
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: plateshare_server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: 5000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgrespassword}
+      DB_NAME: ${DB_NAME:-plateshare_db}
+      JWT_SECRET: ${JWT_SECRET:-super_secret_jwt_key_plateshare_viva_2026}
+      JWT_EXPIRES_IN: 7d
+      FRONTEND_URL: http://localhost:5173
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./server/uploads:/app/uploads
+      - ./server/src:/app/src
+
+volumes:
+  plateshare_pgdata:
+    driver: local
