@@ -1,79 +1,91 @@
 # PlateShare — Surplus Food Sharing & Rescue Platform
 
-PlateShare connects surplus food providers (restaurants, caterers, bakeries, hostels, and event venues) with nearby consumers and registered NGOs. The platform optimizes food rescue through **PostGIS geospatial proximity**, **urgency-based priority ranking**, **concurrency-safe reservations**, **6-digit pickup verification**, and **environmental impact tracking**.
+> **Connecting surplus food from restaurants, caterers, and events to nearby people and verified NGOs in real time — before it goes to waste.**
+
+PlateShare is a full-stack web application built to reduce urban food waste and fight hunger. It matches extra, safe-to-eat meals with nearby consumers and non-profit organizations using **live GPS/map discovery**, **urgency-based ranking**, **race-condition-free reservations**, and **6-digit pickup verification**.
 
 ---
 
-## Live Demo
+## Why PlateShare? (The Problem & Our Solution)
 
-> **Live Deployment**: Ready for 1-click deployment via [`render.yaml`](render.yaml) *(add your live Render URL here once deployed)*.
+- **The Problem**: Every day, restaurants, hostels, bakeries, and event venues throw away fresh surplus food because there is no fast, trustworthy way to distribute it before it spoils. Meanwhile, nearby residents and community shelters need affordable or free meals.
+- **The Solution**: PlateShare provides a unified 4-role platform where:
+  1. **Providers** post surplus food in seconds with quantity, dietary type, price (Free or Discounted), and expiry time.
+  2. **Consumers & NGOs** see nearby food on an interactive map, automatically ranked so food expiring soonest is rescued first.
+  3. **Reservations** lock portions safely with a **6-digit pickup code** and a **45-minute hold timer** (unused holds auto-release so food is never stuck).
+  4. **Verified Pickups** automatically record meals saved and CO₂ emissions avoided.
 
 ---
 
-## High-Level Architecture
+## How It Works (User Roles)
 
-PlateShare uses a decoupled, layered client-server architecture:
-
-```
-[ React 18 + Vite + Tailwind CSS + Leaflet Maps ]
-                       │
-                       ▼  REST API (JSON / Multipart over HTTPS)
-[ Express API Gateway & Middlewares (Helmet, CORS, Morgan, JWT, Zod, Multer) ]
-                       │
-                       ▼
-           [ Controller Layer ]  (Request parsing, HTTP status orchestration)
-                       │
-                       ▼
-            [ Service Layer ]    (State machine, business rules, row-locks)
-                       │
-                       ▼
-          [ Repository Layer ]   (PostGIS spatial queries, raw SQL transactions)
-                       │
-                       ▼
-      [ PostgreSQL 16 + PostGIS ] (GiST indexes, ST_DWithin, SELECT FOR UPDATE)
-```
-
-> **In-Memory Fallback Mode**: If PostgreSQL is unavailable locally, repositories automatically fall back to an in-memory demo store with pre-seeded users and listings so the UI and API remain testable out of the box.
+| Role | Who They Are | What They Do on PlateShare |
+|---|---|---|
+| **Provider** | Restaurants, bakeries, hostels, caterers | Post surplus food listings, upload photos, set expiry deadlines, and verify the buyer's 6-digit code at pickup. |
+| **Consumer** | Everyday citizens / students | Auto-detect GPS location (or click anywhere on the map), filter by diet/price/radius, reserve portions, and rate pickups. |
+| **NGO** | Verified non-profit organizations | Access bulk food batches (`10+` portions) for community kitchens and shelters. |
+| **Admin** | Platform moderators | Verify Provider FSSAI licenses and NGO registration IDs (`80G`/`12A`/`NGO Darpan`), moderate listings, and resolve reported issues. |
 
 ---
 
 ## Key Features
 
-- **Geospatial Discovery & GPS Auto-Detection**:
-  - Uses PostGIS `ST_DWithin` + `ST_Distance` with `GEOMETRY(Point, 4326)` and **GiST** spatial indexes.
-  - Automatically detects the user's current browser GPS location (with an interactive **Use My Location** button and **click-anywhere-on-map** fallback) to fetch nearby food within a configurable radius (5–50 km).
-- **Urgency-Based Priority Ranking**:
-  - Scores listings dynamically using remaining shelf life and available quantity (`priority_score`), highlighting urgent batches (`< 2h` left) on both the map and feed.
-- **Concurrency-Safe Reservations (`SELECT FOR UPDATE`)**:
-  - Uses PostgreSQL row-level locking inside ACID transactions to prevent race conditions and overbooking.
-  - Generates a **6-digit pickup verification code** and enforces a **45-minute hold window** (`held_until`).
-  - **Rule 4 Privacy Protection**: Exact pickup addresses remain hidden during discovery and are revealed only after a reservation is confirmed.
-- **Automated Background Rescue Worker (`node-cron`)**:
-  - Runs every minute to release expired/no-show reservation holds back to available stock and automatically mark past-due listings as `EXPIRED`.
-- **Trust, Verification & Impact Ledger**:
-  - Admins verify provider FSSAI/business licenses and NGO registration numbers (`80G`/`12A`/`NGO Darpan`) before they can publish or bulk-claim.
-  - Verified pickups automatically write `impact_records` tracking **meals rescued**, **food weight (kg)**, and **CO₂ diverted (kg)**.
-  - Post-pickup star ratings, comments, and issue moderation workflows.
+- **Live GPS & Interactive Map Discovery**: Automatically detects your current location (with a **Use My Location** button and **click-anywhere-on-map** support) to find food within 5–50 km using OpenStreetMap + Leaflet and PostGIS spatial queries (`ST_DWithin` + GiST indexes).
+- **Urgency Priority Ranking**: Listings expiring within 2 hours are automatically prioritized and badged as **Urgent** so perishable food is rescued first.
+- **Zero Overbooking (`SELECT FOR UPDATE`)**: Database row-level locking inside ACID transactions ensures two users can never claim the same last portion at the same time.
+- **Privacy by Design**: Exact pickup addresses stay hidden during browsing and are only unlocked after a reservation is confirmed.
+- **Automated Background Housekeeper (`node-cron`)**: Runs every minute to expire past-due food listings and release unclaimed reservations after 45 minutes.
+- **Environmental Impact Ledger**: Every verified pickup logs `meals_rescued`, `food_weight_kg`, and `co2_diverted_kg` (`~2.5 kg CO₂` avoided per meal).
+- **Offline / No-DB Demo Resilience**: If PostgreSQL is not running locally, the backend automatically uses an in-memory demo store with pre-seeded accounts and listings so the app still runs cleanly.
 
 ---
 
-## User Roles (RBAC)
+## System Architecture
 
-| Role | Capabilities |
-|---|---|
-| `PROVIDER` | List surplus food (Free or Discounted) with photos and expiry times, manage inventory, verify 6-digit pickup codes at handover. |
-| `CONSUMER` | Auto-detect location, browse nearby food on Leaflet map/list, filter by diet/pricing/radius, reserve portions, rate pickups. |
-| `NGO` | Verified non-profits eligible for bulk surplus batches (`10+` portions) for community distribution. |
-| `ADMIN` | Approve/reject provider & NGO verifications, moderate listings, and resolve reported issues. |
+```
+┌──────────────────────────────────────────────────────────┐
+│  Frontend: React 18 + Vite + Tailwind CSS + Leaflet Maps │
+└───────────────────────────┬──────────────────────────────┘
+                            │ REST API (JSON / FormData)
+                            ▼
+┌──────────────────────────────────────────────────────────┐
+│  API Gateway: Express + Helmet + CORS + JWT + Zod/Multer │
+└───────────────────────────┬──────────────────────────────┘
+                            │
+          ┌─────────────────┴─────────────────┐
+          ▼                                   ▼
+   [ Controllers ] ──▶ [ Services ] ──▶ [ Repositories ]
+   (HTTP & Status)     (Rules & Locks)   (SQL / Fallback)
+                                              │
+                                              ▼
+                                 [ PostgreSQL 16 + PostGIS ]
+```
 
 ---
 
-## Tech Stack
+## Project Structure
 
-- **Frontend (`client/`)**: React 18, Vite 6, Tailwind CSS, React Router v6, Leaflet & React-Leaflet, Lucide React
-- **Backend (`server/`)**: Node.js, Express 4, PostgreSQL 16 + PostGIS (`pg`), JSON Web Tokens (`jsonwebtoken`), Bcrypt, Zod, Multer, `node-cron`, Nodemailer
-- **Testing (`server/tests/`)**: Jest, Supertest (5 integration suites: `health`, `auth`, `listings`, `reservations`, `trust-admin`)
-- **DevOps & Deployment**: Docker Compose, `server/Dockerfile`, Render Blueprint (`render.yaml`)
+```text
+PlateShare/
+├── client/                  # React + Vite frontend
+│   └── src/
+│       ├── api/             # REST API client wrappers
+│       ├── components/      # RescueMap, ListingCard, ListingModal, ReservationModal, FeedbackModal
+│       ├── context/         # AuthContext (JWT session & role routing)
+│       └── pages/           # Home, Login, Register, Consumer/Provider/NGO/Admin Dashboards
+├── server/                  # Node.js + Express backend
+│   ├── src/
+│   │   ├── config/          # Environment & PostgreSQL pool setup
+│   │   ├── cron/            # node-cron background rescue worker
+│   │   ├── db/              # SQL migrations (001–003) & seed script
+│   │   ├── middlewares/     # JWT auth, RBAC, verification, Zod validation, Multer uploads
+│   │   ├── modules/         # auth, listings, reservations, notifications, feedbacks, admin
+│   │   └── utils/           # Geo helpers, Nodemailer retry mailer, logger, error/response classes
+│   └── tests/               # Jest + Supertest integration test suites
+├── docker-compose.yml       # PostgreSQL 16 + PostGIS & backend container setup
+├── package.json             # Root build & start scripts for production
+└── render.yaml              # 1-click Render deployment Blueprint
+```
 
 ---
 
@@ -81,49 +93,60 @@ PlateShare uses a decoupled, layered client-server architecture:
 
 Defined in [`server/src/db/migrations/`](server/src/db/migrations/):
 
-1. `users` — Accounts, bcrypt password hashes, and `user_role` (`PROVIDER`, `CONSUMER`, `NGO`, `ADMIN`)
-2. `provider_profiles` — Organization details, FSSAI license, verification status, and GiST-indexed `location`
-3. `ngo_profiles` — Registration ID, rescue capacity, verification status, and GiST-indexed `location`
-4. `food_listings` — Surplus food inventory, dietary/pricing modes, expiry timestamps, `priority_score`, and GiST-indexed `location`
-5. `reservations` — Locked quantity holds, 6-digit `pickup_code`, `held_until`, and lifecycle status
-6. `impact_records` — Meals rescued, food weight (kg), and CO₂ emissions avoided
-7. `feedbacks` — 1–5 star ratings, comments, and reported issue details
-8. `notifications` — In-app transactional alerts with JSONB metadata
+| Table | Purpose |
+|---|---|
+| `users` | Login credentials (`bcrypt` hash), roles (`PROVIDER`, `CONSUMER`, `NGO`, `ADMIN`), and active status |
+| `provider_profiles` | Business name, FSSAI/license number, verification status, and GiST-indexed GPS `location` |
+| `ngo_profiles` | NGO registration number, rescue capacity, verification status, and GiST-indexed `location` |
+| `food_listings` | Surplus meal details, quantity, `available_quantity`, pricing (`FREE`/`DISCOUNTED`), expiry, `priority_score`, and GiST-indexed `location` |
+| `reservations` | Locked portion claims, 6-digit `pickup_code`, `held_until` timeout, and status |
+| `impact_records` | Environmental ledger (`meals_rescued`, `food_weight_kg`, `co2_diverted_kg`) |
+| `feedbacks` | Post-pickup 1–5 star ratings, comments, and reported quality/safety issues |
+| `notifications` | In-app alerts and transactional event metadata (`JSONB`) |
 
 ---
 
 ## API Endpoints Overview
 
-| Prefix | Purpose |
+| Route Prefix | Description |
 |---|---|
-| `GET /health` & `GET /api/v1/health` | Service & database connectivity health probes |
-| `/api/v1/auth` | Register, login, and current session profile (`/me`) |
-| `/api/v1/listings` | Create (with image upload), update, withdraw, and spatial search (`/search/nearby`) |
-| `/api/v1/reservations` | Place reservation, list user reservations, cancel, and confirm pickup code |
-| `/api/v1/notifications` | Fetch user notifications and mark as read |
-| `/api/v1/feedbacks` | Submit post-pickup ratings and report issues |
-| `/api/v1/admin` | Pending verifications, approve/reject organizations, listing moderation, issue resolution |
+| `GET /health` & `GET /api/v1/health` | Server and database health check |
+| `/api/v1/auth` | User registration, login, and session profile (`/me`) |
+| `/api/v1/listings` | Create listing (with photo upload), update, withdraw, and nearby search (`/search/nearby`) |
+| `/api/v1/reservations` | Reserve portions, view my reservations, cancel, and verify 6-digit pickup code |
+| `/api/v1/notifications` | View notifications and mark as read |
+| `/api/v1/feedbacks` | Submit ratings and report issues on completed pickups |
+| `/api/v1/admin` | Pending org verifications, approve/reject decisions, listing moderation, and issue resolution |
 
 ---
 
-## Demo Accounts
+## Tech Stack
+
+- **Frontend**: React 18, Vite 6, Tailwind CSS, React Router v6, Leaflet & React-Leaflet, Lucide Icons
+- **Backend**: Node.js, Express 4, PostgreSQL 16 + PostGIS (`pg`), JWT, Bcrypt, Zod, Multer, `node-cron`, Nodemailer
+- **Testing**: Jest, Supertest
+- **Deployment**: Docker Compose, Render (`render.yaml`)
+
+---
+
+## Demo Accounts (Quick Testing)
 
 All pre-seeded demo accounts use the password **`PlateShare@123`**:
 
-| Role | Email | Notes |
+| Role | Email | Purpose |
 |---|---|---|
-| **Admin** | `admin@plateshare.org` | Full governance & verification console |
-| **Provider (Verified)** | `provider@greenbites.com` | Ready to publish listings & verify codes |
-| **Provider (Pending)** | `pending@freshcrust.com` | For testing admin verification workflow |
-| **NGO (Verified)** | `ngo@feedinghope.org` | Bulk surplus rescue portal |
+| **Admin** | `admin@plateshare.org` | Approve pending providers/NGOs & moderate listings |
+| **Provider (Verified)** | `provider@greenbites.com` | Create food listings & verify 6-digit pickup codes |
+| **Provider (Pending)** | `pending@freshcrust.com` | Test the admin verification approval flow |
+| **NGO (Verified)** | `ngo@feedinghope.org` | Claim bulk food batches (`10+` portions) |
 
-*(You can also register a new Consumer or Provider account directly from `/register`.)*
+*(You can also register a brand-new **Consumer** or **Provider** directly from `/register`, or use the 1-click **Viva Quick-Switch** buttons on `/login`.)*
 
 ---
 
-## Local Setup & Running
+## Quick Start (Run Locally)
 
-### 1. Clone & Install
+### 1. Clone & Install Dependencies
 ```bash
 git clone https://github.com/shriprakash980/PlateShare.git
 cd PlateShare
@@ -131,24 +154,25 @@ npm --prefix server install
 npm --prefix client install
 ```
 
-### 2. Environment Configuration
-Copy `server/.env.example` to `server/.env` and adjust values as needed (`DB_*`, `JWT_SECRET`, `SMTP_*`).
+### 2. Configure Environment
+Copy `server/.env.example` to `server/.env` (default settings work out of the box for local development).
 
-### 3. Database Setup (Optional — uses in-memory fallback if skipped)
-Start PostgreSQL 16 + PostGIS with Docker:
+### 3. Start PostgreSQL + PostGIS *(Optional)*
+If you have Docker installed and want persistent database storage:
 ```bash
 docker compose up -d postgres
 npm --prefix server run migrate
 npm --prefix server run seed
 ```
+*(If you skip this step, the backend automatically runs in in-memory demo mode.)*
 
-### 4. Run Development Servers
-In two separate terminals:
+### 4. Start the App
+Open two terminals:
 ```bash
 # Terminal 1 — Backend API (http://localhost:5000)
 npm --prefix server start
 
-# Terminal 2 — Frontend Client (http://localhost:5173)
+# Terminal 2 — Frontend UI (http://localhost:5173)
 npm --prefix client run dev -- --host
 ```
 
@@ -159,9 +183,11 @@ npm --prefix server test
 
 ---
 
-## Production Deployment (Render)
+## Cloud Deployment (Render)
 
-The repository includes a root [`package.json`](package.json) and [`render.yaml`](render.yaml) Blueprint:
-- **Build Command**: `npm run build` (installs server + client dependencies and builds `client/dist`)
-- **Start Command**: `npm start` (Express serves both `/api/v1/*` and the built React SPA from `client/dist`)
+This repository is ready for 1-click deployment using [`render.yaml`](render.yaml) and the root [`package.json`](package.json):
+- **Build Command**: `npm run build`
+- **Start Command**: `npm start`
 - **Health Check**: `/health`
+
+In production, Express serves both the `/api/v1/*` REST API and the compiled React app (`client/dist`) over HTTPS.
