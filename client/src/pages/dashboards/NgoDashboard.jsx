@@ -9,7 +9,8 @@ import {
   ArrowRight,
   Flame,
   Utensils,
-  RefreshCw
+  RefreshCw,
+  LocateFixed
 } from 'lucide-react';
 import { listingsApi } from '../../api/listingsApi';
 import ReservationModal from '../../components/ReservationModal';
@@ -19,13 +20,15 @@ const NgoDashboard = () => {
   const [bulkListings, setBulkListings] = useState([]);
   const [selectedBatch, setSelectedBatch] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [userLocation, setUserLocation] = useState({ lat: 12.9609, lng: 77.6387 });
+  const [locating, setLocating] = useState(false);
 
-  const fetchBulkListings = async () => {
+  const fetchBulkListings = async (coords = userLocation) => {
     try {
       setLoading(true);
       const data = await listingsApi.searchNearby({
-        lat: 12.9609, // Domlur center default
-        lng: 77.6387,
+        lat: coords.lat,
+        lng: coords.lng,
         radius: 25
       });
       // Filter for bulk eligible batches (>= 10 portions)
@@ -40,9 +43,29 @@ const NgoDashboard = () => {
     }
   };
 
+  const detectLocation = () => {
+    if (!navigator.geolocation) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setUserLocation(coords);
+        setLocating(false);
+      },
+      () => {
+        setLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+    );
+  };
+
   useEffect(() => {
-    fetchBulkListings();
+    detectLocation();
   }, []);
+
+  useEffect(() => {
+    fetchBulkListings(userLocation);
+  }, [userLocation.lat, userLocation.lng]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -91,14 +114,24 @@ const NgoDashboard = () => {
             <h2 className="text-lg font-bold text-slate-900">Bulk Surplus Batches Available Near Domlur</h2>
             <p className="text-xs text-slate-500">Only verified NGOs can claim 10+ portions in a single bulk reservation.</p>
           </div>
-          <button
-            onClick={fetchBulkListings}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={detectLocation}
+              disabled={locating}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition disabled:opacity-60"
+            >
+              <LocateFixed className={`w-3.5 h-3.5 ${locating ? 'animate-pulse' : ''}`} />
+              {locating ? 'Locating...' : 'Use My Location'}
+            </button>
+            <button
+              onClick={() => fetchBulkListings()}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          </div>
         </div>
 
         {loading ? (

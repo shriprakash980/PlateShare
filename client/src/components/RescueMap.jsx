@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Circle, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import { MapPin, Clock, Utensils, AlertTriangle } from 'lucide-react';
 
@@ -54,15 +54,27 @@ const createUrgencyIcon = (urgencyHours, isSelected) => {
 };
 
 // Component to dynamically re-center map when coordinates change
-const MapRecenter = ({ center, selectedListing }) => {
+const MapRecenter = ({ lat, lng, selectedListing }) => {
   const map = useMap();
   useEffect(() => {
     if (selectedListing?.latitude && selectedListing?.longitude) {
       map.flyTo([selectedListing.latitude, selectedListing.longitude], 15, { duration: 1.2 });
-    } else if (center) {
-      map.setView(center, 13);
+    } else if (lat != null && lng != null) {
+      map.flyTo([lat, lng], 13, { duration: 0.8 });
     }
-  }, [center, selectedListing, map]);
+  }, [lat, lng, selectedListing, map]);
+  return null;
+};
+
+// Allow clicking the map to manually update the search center
+const MapClickHandler = ({ onLocationSelect }) => {
+  useMapEvents({
+    click: (e) => {
+      if (onLocationSelect) {
+        onLocationSelect({ lat: e.latlng.lat, lng: e.latlng.lng });
+      }
+    }
+  });
   return null;
 };
 
@@ -91,8 +103,10 @@ class MapErrorBoundary extends React.Component {
   }
 }
 
-const RescueMap = ({ userLocation, radiusKm, listings = [], selectedListing, onSelectListing, onReserve }) => {
-  const center = [userLocation?.lat || 12.9716, userLocation?.lng || 77.5946];
+const RescueMap = ({ userLocation, radiusKm, listings = [], selectedListing, onSelectListing, onReserve, onLocationSelect }) => {
+  const lat = userLocation?.lat ?? 12.9716;
+  const lng = userLocation?.lng ?? 77.5946;
+  const center = [lat, lng];
 
   return (
     <MapErrorBoundary>
@@ -108,7 +122,8 @@ const RescueMap = ({ userLocation, radiusKm, listings = [], selectedListing, onS
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
 
-          <MapRecenter center={center} selectedListing={selectedListing} />
+          <MapRecenter lat={lat} lng={lng} selectedListing={selectedListing} />
+          <MapClickHandler onLocationSelect={onLocationSelect} />
 
           {/* User Search Radius Circle */}
           <Circle

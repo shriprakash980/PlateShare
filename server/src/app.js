@@ -12,6 +12,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
+const fs = require('fs');
 const path = require('path');
 
 const env = require('./config/env');
@@ -100,7 +101,19 @@ app.use('/api/v1/notifications', notificationRoutes);
 app.use('/api/v1/feedbacks', feedbackRoutes);
 app.use('/api/v1/admin', adminRoutes);
 
-// 404 Handler for undefined routes
+// Serve built React frontend in production if client/dist exists
+const clientDistPath = path.join(__dirname, '../../client/dist');
+if (fs.existsSync(path.join(clientDistPath, 'index.html'))) {
+  app.use(express.static(clientDistPath));
+  app.get('*', (req, res, next) => {
+    if (req.originalUrl.startsWith('/api')) {
+      return next();
+    }
+    return res.sendFile(path.join(clientDistPath, 'index.html'));
+  });
+}
+
+// 404 Handler for undefined API routes
 app.use((req, res, next) => {
   next(ApiError.notFound(`Route not found: ${req.method} ${req.originalUrl}`));
 });
