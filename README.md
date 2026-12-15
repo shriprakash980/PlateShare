@@ -4,23 +4,9 @@ PlateShare connects surplus food providers (restaurants, caterers, bakeries, hos
 
 ---
 
-## Live Demo & Screenshots
+## Live Demo
 
 > **Live Deployment**: Ready for 1-click deployment via [`render.yaml`](render.yaml) *(add your live Render URL here once deployed)*.
-
-### Application Walkthrough
-
-| Login & Quick-Switch Demo | Provider — Create Surplus Listing |
-| :---: | :---: |
-| ![Login Page](screenshots/01_login_page.png) | ![Provider Create Listing](screenshots/02_provider_create_listing.png) |
-
-| Consumer / NGO Nearby Food Map | Reservation & 6-Digit Pickup Code |
-| :---: | :---: |
-| ![Consumer Nearby Food Map](screenshots/03_consumer_nearby_food_map.png) | ![Reservation & Pickup Code](screenshots/04_reservation_pickup_code.png) |
-
-| Admin Governance & Verification Console |
-| :---: |
-| ![Admin Panel Verification](screenshots/05_admin_panel_verification.png) |
 
 ---
 
